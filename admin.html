@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard - Internship Applications</title>
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  </head>
+  <body>
+    <div class="admin-container">
+      <header class="admin-header">
+        <h1>🎓 Internship Applications - Admin Dashboard</h1>
+        <button id="refreshBtn" class="btn-secondary">🔄 Refresh</button>
+      </header>
+
+      <div class="stats-container">
+        <div class="stat-card">
+          <h3>Total Applications</h3>
+          <p id="totalCount" class="stat-number">0</p>
+        </div>
+        <div class="stat-card">
+          <h3>Latest Application</h3>
+          <p id="latestTime" class="stat-text">-</p>
+        </div>
+      </div>
+
+      <div class="map-container">
+        <div id="map"></div>
+      </div>
+
+      <div class="locations-list">
+        <h2>Application Submissions</h2>
+        <div id="locationsList"></div>
+      </div>
+    </div>
+
+    <script>
+      let map;
+      let markers = [];
+
+      // Initialize map
+      function initMap() {
+        map = L.map("map").setView([0, 0], 2);
+
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "© OpenStreetMap contributors",
+          maxZoom: 19,
+        }).addTo(map);
+      }
+
+      // Load and display locations
+      async function loadLocations() {
+        try {
+          const response = await fetch("/api/locations");
+          const locations = await response.json();
+
+          displayLocations(locations);
+          displayMap(locations);
+          updateStats(locations);
+        } catch (error) {
+          console.error("Error loading locations:", error);
+        }
+      }
+
+      function displayMap(locations) {
+        // Clear existing markers
+        markers.forEach((marker) => map.removeLayer(marker));
+        markers = [];
+
+        // Filter locations that have coordinates
+        const locationsWithCoords = locations.filter(
+          (loc) => loc.latitude && loc.longitude
+        );
+
+        if (locationsWithCoords.length === 0) {
+          return;
+        }
+
+        // Add markers for each location
+        locationsWithCoords.forEach((loc, index) => {
+          const marker = L.marker([loc.latitude, loc.longitude]).addTo(map)
+            .bindPopup(`
+                        <b>${loc.name || "Application"}</b><br>
+                        <b>Internship:</b> ${loc.internshipType || "N/A"}<br>
+                        <b>Time:</b> ${new Date(
+                          loc.timestamp
+                        ).toLocaleString()}<br>
+                        <b>Lat:</b> ${loc.latitude.toFixed(6)}<br>
+                        <b>Lon:</b> ${loc.longitude.toFixed(6)}<br>
+                        <b>Accuracy:</b> ${
+                          loc.accuracy ? loc.accuracy.toFixed(2) + "m" : "N/A"
+                        }
+                    `);
+          markers.push(marker);
+        });
+
+        // Fit map to show all markers
+        if (markers.length > 0) {
+          const group = L.featureGroup(markers);
+          map.fitBounds(group.getBounds().pad(0.1));
+        }
+      }
+
+      function displayLocations(locations) {
+        const listDiv = document.getElementById("locationsList");
+
+        if (locations.length === 0) {
+          listDiv.innerHTML =
+            '<p class="no-data">No applications received yet.</p>';
+          return;
+        }
+
+        listDiv.innerHTML = locations
+          .reverse()
+          .map(
+            (loc, index) => `
+                <div class="location-card">
+                    <div class="location-header">
+                        <h3>Application #${locations.length - index}</h3>
+                        <button onclick="deleteLocation('${
+                          loc.id
+                        }')" class="btn-delete">🗑️ Delete</button>
+                    </div>
+                    <div class="location-details">
+                        <p><strong>👤 Name:</strong> ${loc.name || "N/A"}</p>
+                        <p><strong>💼 Internship Type:</strong> ${
+                          loc.internshipType || "N/A"
+                        }</p>
+                        <p><strong>📚 Year:</strong> ${loc.year || "N/A"}</p>
+                        <p><strong>🎓 Stream:</strong> ${
+                          loc.stream || "N/A"
+                        }</p>
+                        <p><strong>🏆 Qualification:</strong> ${
+                          loc.qualification || "N/A"
+                        }</p>
+                        <p><strong>📊 Exam Result:</strong> ${
+                          loc.examResult ? loc.examResult + "%" : "N/A"
+                        }</p>
+                        <p><strong>🎂 Age:</strong> ${loc.age || "N/A"}</p>
+                        <p><strong>💑 Marital Status:</strong> ${
+                          loc.maritalStatus || "N/A"
+                        }</p>
+                        <p><strong>📅 Submitted:</strong> ${new Date(
+                          loc.timestamp
+                        ).toLocaleString()}</p>
+                        ${
+                          loc.latitude && loc.longitude
+                            ? `
+                        <p><strong>🌍 Coordinates:</strong> ${loc.latitude.toFixed(
+                          6
+                        )}, ${loc.longitude.toFixed(6)}</p>
+                        <p><strong>🎯 Accuracy:</strong> ${
+                          loc.accuracy
+                            ? loc.accuracy.toFixed(2) + " meters"
+                            : "N/A"
+                        }</p>
+                        `
+                            : "<p><strong>📍 Location:</strong> Not provided</p>"
+                        }
+                        <p><strong>💻 Device:</strong> ${getUserAgentInfo(
+                          loc.userAgent
+                        )}</p>
+                        <p><strong>🌐 IP:</strong> ${loc.ip || "N/A"}</p>
+                        ${
+                          loc.latitude && loc.longitude
+                            ? `
+                        <div class="location-links">
+                            <a href="https://www.google.com/maps?q=${loc.latitude},${loc.longitude}" 
+                               target="_blank" class="btn-link">
+                                View on Google Maps
+                            </a>
+                        </div>
+                        `
+                            : ""
+                        }
+                    </div>
+                </div>
+            `
+          )
+          .join("");
+      }
+
+      function updateStats(locations) {
+        document.getElementById("totalCount").textContent = locations.length;
+
+        if (locations.length > 0) {
+          const latest = locations[locations.length - 1];
+          const time = new Date(latest.timestamp);
+          document.getElementById("latestTime").textContent =
+            time.toLocaleString();
+        } else {
+          document.getElementById("latestTime").textContent = "-";
+        }
+      }
+
+      function getUserAgentInfo(userAgent) {
+        if (!userAgent) return "Unknown";
+
+        if (
+          userAgent.includes("Mobile") ||
+          userAgent.includes("Android") ||
+          userAgent.includes("iPhone")
+        ) {
+          return "📱 Mobile Device";
+        } else if (userAgent.includes("Tablet") || userAgent.includes("iPad")) {
+          return "📱 Tablet";
+        } else {
+          return "💻 Desktop";
+        }
+      }
+
+      async function deleteLocation(id) {
+        if (!confirm("Are you sure you want to delete this location?")) {
+          return;
+        }
+
+        try {
+          await fetch(`/api/location/${id}`, {
+            method: "DELETE",
+          });
+          loadLocations();
+        } catch (error) {
+          console.error("Error deleting location:", error);
+          alert("Failed to delete location");
+        }
+      }
+
+      // Event listeners
+      document
+        .getElementById("refreshBtn")
+        .addEventListener("click", loadLocations);
+
+      // Initialize
+      initMap();
+      loadLocations();
+
+      // Auto-refresh every 30 seconds
+      setInterval(loadLocations, 30000);
+    </script>
+  </body>
+</html>
